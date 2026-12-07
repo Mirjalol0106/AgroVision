@@ -1,0 +1,5 @@
+requested_predictions,successful_predictions,errors,total_time_seconds,average_latency_ms,throughput_images_per_second,memory_before_mb,memory_after_mb
+10,10,0,1.518,151.76,6.59,523.58,672.02
+25,25,0,1.09,43.59,22.94,672.02,674.83
+50,50,0,2.211,44.21,22.62,674.83,676.77
+100,100,0,4.414,44.14,22.66,676.77,679.16
