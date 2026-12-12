@@ -1,0 +1,9 @@
+{
+    "model": "Baseline CNN",
+    "test_images": 2728,
+    "accuracy": 0.8878299120234604,
+    "macro_precision": 0.8588124628744694,
+    "macro_recall": 0.8922452149581778,
+    "macro_f1_score": 0.8726518736769824,
+    "weighted_f1_score": 0.8888607781477016
+}

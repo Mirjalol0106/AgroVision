@@ -1,0 +1,9 @@
+{
+    "model": "MobileNetV2",
+    "test_images": 2728,
+    "accuracy": 0.9167888563049853,
+    "macro_precision": 0.8956771282230737,
+    "macro_recall": 0.8955098667156811,
+    "macro_f1_score": 0.8950872001579011,
+    "weighted_f1_score": 0.917134162232927
+}

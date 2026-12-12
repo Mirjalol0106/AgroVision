@@ -28,3 +28,10 @@ data/
 
 # Logs
 *.log
+
+# Local backup files
+README_backup.md
+app.py.background_backup
+app_backup.py
+background_css_backup.txt
+benchmarks/stress_test_original.py

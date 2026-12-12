@@ -81,3 +81,29 @@ def test_prediction_returns_valid_category():
     assert predicted_class == "Tomato___healthy"
     assert 0 <= confidence <= 1
 
+def test_prediction_rejects_wrong_output_shape():
+    """Fault injection: reject model output with an invalid shape."""
+
+    class FaultyModel:
+        def predict(self, image, verbose=0):
+            return np.array([[0.5, 0.5]])
+
+    image = Image.new("RGB", (224, 224), color="green")
+
+    with pytest.raises(ValueError):
+        predict_image(FaultyModel(), image)
+
+
+def test_prediction_rejects_non_finite_output():
+    """Fault injection: reject model output containing NaN."""
+
+    class FaultyModel:
+        def predict(self, image, verbose=0):
+            output = np.zeros((1, 10), dtype=np.float32)
+            output[0, 0] = np.nan
+            return output
+
+    image = Image.new("RGB", (224, 224), color="green")
+
+    with pytest.raises(ValueError):
+        predict_image(FaultyModel(), image)

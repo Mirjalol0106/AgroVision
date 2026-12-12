@@ -1,11 +1,14 @@
 
 import hashlib
+import json
 from pathlib import Path
 
 import streamlit as st
 from PIL import Image, UnidentifiedImageError
 
-from src.prediction import load_trained_model, predict_image
+from src.prediction import load_trained_model, predict_image, CLASS_NAMES
+from src.gradcam import generate_gradcam
+from src.disease_info import get_disease_info
 
 
 # ==========================================
@@ -36,6 +39,8 @@ if "analysis_result" not in st.session_state:
 
 if "image_signature" not in st.session_state:
     st.session_state.image_signature = None
+if "gradcam_overlay" not in st.session_state:
+    st.session_state.gradcam_overlay = None
 
 
 # ==========================================
@@ -53,276 +58,105 @@ def load_model():
 
 st.markdown("""
 <style>
-
 .stApp {
-    background:
-        radial-gradient(ellipse at 10% 10%,
-            rgba(48,143,91,0.22), transparent 38%),
-        radial-gradient(ellipse at 90% 30%,
-            rgba(30,112,77,0.20), transparent 38%),
-        radial-gradient(ellipse at 50% 100%,
-            rgba(62,135,82,0.14), transparent 42%),
-        linear-gradient(135deg,
-            #081a12 0%, #102b1e 48%, #091e15 100%);
-    background-attachment: fixed;
+    background-color: #071b13;
+    background-image: url("/app/static/agrovision_background.png");
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
     color: #f5f3e9;
 }
-
 [data-testid="stAppViewContainer"],
 [data-testid="stMain"] {
     background: transparent;
 }
-
 .block-container {
     max-width: 1250px;
     padding: 1.8rem 2rem 3rem 2rem;
 }
-
-#MainMenu,
-footer {
-    visibility: hidden;
-}
-
-header[data-testid="stHeader"] {
-    background: transparent;
-}
-
 .top-brand {
     color: #70d6a0 !important;
     font-size: 31px;
     font-weight: 800;
-    letter-spacing: -1.2px;
-    margin: 0;
 }
-
 .top-tag {
     color: #b1cdbb !important;
     font-size: 11px;
     letter-spacing: 2px;
-    text-align: right;
-    margin-top: 12px;
 }
 
-.hero {
-    text-align: center;
-    padding: 48px 0 40px 0;
+[data-testid="stAppDeployButton"] {
+    display: none !important;
 }
 
-.hero h1 {
-    color: #f5f1e5 !important;
-    font-family: Georgia, serif;
-    font-size: clamp(36px, 5vw, 58px);
-    font-weight: 400;
-    margin-bottom: 14px;
-    letter-spacing: -1.5px;
+[data-testid="stHeader"] {
+    background: transparent !important;
 }
 
-.hero h1 span {
-    color: #70d6a0;
-}
 
-.hero p {
-    color: #b3cbbb !important;
-    font-size: 16px;
-    line-height: 1.7;
-    max-width: 650px;
-    margin: auto;
-}
-
-[data-testid="stVerticalBlockBorderWrapper"] {
-    background: linear-gradient(
-        145deg,
-        rgba(25,59,41,0.97),
-        rgba(13,40,27,0.98)
-    );
-    border: 1px solid rgba(94,173,121,0.30) !important;
-    border-radius: 22px;
-    padding: 22px;
-    box-shadow: 0 18px 55px rgba(0,0,0,0.24);
-}
-
-.section-heading {
-    color: #f5f1e5 !important;
-    font-family: Georgia, serif;
-    font-size: 23px;
-    margin: 8px 0 18px 0;
-}
-
-.section-description {
-    color: #b1cbbb !important;
-    font-size: 14px;
-    margin-bottom: 18px;
-}
-
-.model-status {
-    background: rgba(5,27,17,0.55);
-    border: 1px solid rgba(90,164,112,0.27);
-    border-radius: 11px;
-    padding: 14px 17px;
-    color: #b6d2bf;
-    font-size: 13px;
-    margin-bottom: 25px;
-}
-
-.model-status span {
-    color: #70d6a0;
-    font-weight: 700;
-}
-
-[data-testid="stFileUploader"] {
-    background: rgba(7,31,20,0.65);
-    border: 1px dashed #4b9b6c;
-    border-radius: 14px;
-    padding: 15px;
-}
-
-[data-testid="stFileUploaderDropzone"] {
-    background: rgba(13,43,28,0.75);
-    border: none;
-}
-
-[data-testid="stFileUploader"] * {
-    color: #e4eee5 !important;
-}
-
-div.stButton > button {
-    background: linear-gradient(110deg,#318d65,#43a977);
-    color: white !important;
-    border: 1px solid #62bd8b;
-    border-radius: 10px;
-    height: 49px;
-    font-size: 15px;
-    font-weight: 700;
-    width: 100%;
-    box-shadow: 0 5px 18px rgba(37,140,88,0.20);
-}
-
-div.stButton > button:hover {
-    background: linear-gradient(110deg,#267650,#359967);
-    border-color: #82d6a5;
-    color: white !important;
-}
-
-[data-testid="stImage"] img {
-    border-radius: 13px;
-    object-fit: contain;
-}
-
-.result-placeholder {
-    min-height: 330px;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    text-align: center;
-    color: #b1cbbb;
-}
-
-.placeholder-icon {
-    font-size: 50px;
-    margin-bottom: 15px;
-}
-
-.placeholder-title {
-    color: #e8eee7;
-    font-size: 19px;
-    font-weight: 600;
-    margin-bottom: 7px;
-}
-
-.placeholder-text {
-    color: #a2bba9;
-    font-size: 13px;
+/* Prediction result panels */
+.healthy-card,
+.diseased-card {
+    padding: 25px;
+    border-radius: 16px;
+    margin: 15px 0;
+    backdrop-filter: blur(12px);
 }
 
 .healthy-card {
-    background: linear-gradient(135deg,#16452e,#123b29);
-    border: 1px solid #4ba978;
-    border-radius: 14px;
-    padding: 22px;
-    margin-top: 12px;
+    background: rgba(8, 48, 30, 0.94);
+    border: 1px solid #55bd83;
+    box-shadow: 0 5px 22px rgba(0, 0, 0, 0.25);
 }
 
 .diseased-card {
-    background: linear-gradient(135deg,#493126,#34251f);
-    border: 1px solid #bd8054;
-    border-radius: 14px;
-    padding: 22px;
-    margin-top: 12px;
+    background: rgba(61, 39, 24, 0.96);
+    border: 1px solid #d69a55;
+    box-shadow: 0 5px 22px rgba(0, 0, 0, 0.25);
 }
 
 .status-label {
+    color: #c4dfce;
     font-size: 12px;
-    letter-spacing: 2px;
     font-weight: 700;
-    margin-bottom: 10px;
-}
-
-.healthy-card .status-label,
-.healthy-card .result-name {
-    color: #80e1a8;
-}
-
-.diseased-card .status-label {
-    color: #f0ae80;
+    letter-spacing: 2px;
 }
 
 .result-name {
-    color: #f5f1e5;
-    font-size: 25px;
-    font-family: Georgia, serif;
-    margin-bottom: 8px;
+    color: #ffffff;
+    font-size: 30px;
+    font-weight: 800;
+    margin: 12px 0;
+    letter-spacing: 1px;
 }
 
 .result-description {
-    color: #d0dfd2;
-    font-size: 13px;
+    color: #e3eee6;
+    font-size: 15px;
+    line-height: 1.6;
 }
 
+/* Model confidence panel */
 [data-testid="stMetric"] {
-    background: rgba(6,29,18,0.65);
-    border: 1px solid rgba(90,164,112,0.28);
-    border-radius: 12px;
-    padding: 15px;
-    margin-top: 17px;
+    background: rgba(9, 39, 27, 0.94);
+    border: 1px solid rgba(112, 214, 160, 0.45);
+    border-radius: 14px;
+    padding: 17px 20px;
 }
 
-[data-testid="stMetricLabel"],
+[data-testid="stMetricLabel"] {
+    color: #c6dfcf !important;
+}
+
 [data-testid="stMetricValue"] {
-    color: #f5f1e5 !important;
-}
-
-.footer {
-    color: #91ac99 !important;
-    text-align: center;
-    font-size: 12px;
-    padding-top: 12px;
-}
-
-@media (max-width: 700px) {
-    .block-container {
-        padding: 1rem 1rem 2rem 1rem;
-    }
-
-    .hero {
-        padding: 25px 0;
-    }
-
-    .top-brand {
-        font-size: 25px;
-    }
-
-    .top-tag {
-        font-size: 9px;
-    }
-
-    [data-testid="stVerticalBlockBorderWrapper"] {
-        padding: 13px;
-    }
+    color: #83e0a9 !important;
+    font-weight: 800;
 }
 
 </style>
 """, unsafe_allow_html=True)
+
+
 
 
 # ==========================================
@@ -404,6 +238,13 @@ with st.container(border=True):
 
         image = None
 
+        if uploaded_file is None:
+            if st.session_state.image_signature is not None:
+                st.session_state.image_signature = None
+                st.session_state.analysis_result = None
+                st.session_state.gradcam_overlay = None
+
+
         if uploaded_file is not None:
 
             try:
@@ -416,11 +257,12 @@ with st.container(border=True):
                 if st.session_state.image_signature != signature:
                     st.session_state.image_signature = signature
                     st.session_state.analysis_result = None
+                    st.session_state.gradcam_overlay = None
 
                 st.image(
                     image,
                     caption="Selected tomato leaf",
-                    use_container_width=True,
+                    width="stretch",
                 )
 
                 if st.button(
@@ -442,6 +284,16 @@ with st.container(border=True):
                                 predicted_class,
                                 confidence,
                             )
+                            try:
+                                class_index = CLASS_NAMES.index(predicted_class)
+                                st.session_state.gradcam_overlay, _ = generate_gradcam(
+                                    model, image, class_index
+                                )
+                            except Exception as gradcam_error:
+                                st.session_state.gradcam_overlay = None
+                                st.warning(
+                                    f"Visual explanation unavailable: {gradcam_error}"
+                                )
 
                     except Exception as error:
                         st.error(
@@ -568,8 +420,133 @@ with st.container(border=True):
                 "and does not guarantee a correct prediction."
             )
 
+            if image is not None and st.session_state.gradcam_overlay is not None:
+                with st.expander("🔍 AI Visual Explanation (Grad-CAM)"):
+                    original_column, explanation_column = st.columns(2)
+                    with original_column:
+                        st.image(image, caption="Original leaf image", width="stretch")
+                    with explanation_column:
+                        st.image(
+                            st.session_state.gradcam_overlay,
+                            caption="Grad-CAM heatmap overlay",
+                            width="stretch"
+                        )
+                    st.caption(
+                        "Brighter yellow regions indicate stronger activation "
+                        "associated with the predicted class. This is a "
+                        "qualitative model explanation, not proof of disease."
+                    )
+
+            info = get_disease_info(predicted_class)
+
+            if info:
+                st.divider()
+                st.subheader("Plant Health Information")
+                st.markdown(f"**{info['name']}** — {info['type']}")
+
+                st.markdown("**Symptoms**")
+                for item in info["symptoms"]:
+                    st.write(f"- {item}")
+
+                st.markdown("**Cause**")
+                st.write(info["cause"])
+
+                st.markdown("**Treatment and Management**")
+                for item in info["treatment"]:
+                    st.write(f"- {item}")
+
+                st.markdown("**Prevention**")
+                for item in info["prevention"]:
+                    st.write(f"- {item}")
+
+                st.markdown("**Reference source**")
+                st.markdown(info["source"])
+
+                st.caption(
+                    "This is general educational guidance. "
+                    "For field diagnosis and locally approved treatments, "
+                    "consult an agricultural specialist."
+                )
+
 
 # ==========================================
+
+# ==========================================
+# AGROVISION_EVALUATION_DASHBOARD
+# ==========================================
+
+st.divider()
+
+st.header("📊 Model Evaluation Dashboard")
+
+st.caption(
+    "Performance comparison of Baseline CNN and MobileNetV2 "
+    "on the same independent test dataset."
+)
+
+results_dir = Path(__file__).parent / "results"
+
+with open(results_dir / "baseline_metrics.json", "r") as file:
+    baseline_metrics = json.load(file)
+
+with open(results_dir / "mobilenet_metrics.json", "r") as file:
+    mobilenet_metrics = json.load(file)
+
+baseline_column, mobile_column = st.columns(2)
+
+for column, metrics, model_name in [
+    (baseline_column, baseline_metrics, "Baseline CNN"),
+    (mobile_column, mobilenet_metrics, "MobileNetV2"),
+]:
+    with column:
+        st.subheader(model_name)
+        st.metric("Accuracy", f"{metrics['accuracy'] * 100:.2f}%")
+        st.metric(
+            "Macro Precision",
+            f"{metrics['macro_precision'] * 100:.2f}%"
+        )
+        st.metric(
+            "Macro Recall",
+            f"{metrics['macro_recall'] * 100:.2f}%"
+        )
+        st.metric(
+            "Macro F1-score",
+            f"{metrics['macro_f1_score'] * 100:.2f}%"
+        )
+
+st.subheader("Confusion Matrix Comparison")
+
+baseline_image, mobile_image = st.columns(2)
+
+with baseline_image:
+    st.markdown("**Baseline CNN**")
+    st.image(
+        str(results_dir / "figures" / "baseline_test_confusion_matrix.png"),
+        width="stretch"
+    )
+
+with mobile_image:
+    st.markdown("**MobileNetV2**")
+    st.image(
+        str(results_dir / "figures" / "mobilenetv2_test_confusion_matrix.png"),
+        width="stretch"
+    )
+
+improvement = (
+    mobilenet_metrics["accuracy"] - baseline_metrics["accuracy"]
+) * 100
+
+st.success(
+    f"MobileNetV2 achieved a {improvement:.2f} percentage-point "
+    "improvement in accuracy compared with the Baseline CNN."
+)
+
+st.caption(
+    f"Evaluation dataset: {baseline_metrics['test_images']:,} images "
+    "per model. Results are based on the recorded test evaluation."
+)
+
+
 # 8. FOOTER
 # ==========================================
 
